@@ -1,0 +1,6 @@
+import os from 'node:os';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const execute=promisify(execFile);
+export function parseDevices(text){const devices=[];for(const line of String(text).split(/\r?\n/)){const m=line.match(/^\s*(Vulkan\d+):\s*(.+?)\s*\((\d+) MiB,\s*(\d+) MiB free\)\s*$/i);if(!m)continue;const totalMiB=Number(m[3]),freeMiB=Number(m[4]);if(!Number.isSafeInteger(totalMiB)||totalMiB<=0||freeMiB>totalMiB||devices.some(d=>d.id===m[1]))continue;devices.push({id:m[1],name:m[2],totalMiB,freeMiB,backend:'vulkan',qualified:false});}return devices;}
+export async function detectHardware({binary,signal,run=execute}={}){signal?.throwIfAborted();const result={platform:os.platform(),arch:os.arch(),logical:os.availableParallelism(),ram:os.totalmem(),freeRam:os.freemem(),devices:[],gpuStatus:'NOT_AVAILABLE'};if(!binary)return result;try{const {stdout,stderr}=await run(binary,['--list-devices'],{timeout:15000,maxBuffer:262144,windowsHide:true,signal});signal?.throwIfAborted();result.devices=parseDevices(`${stdout}\n${stderr}`);result.gpuStatus=result.devices.length?'DETECTED':'NO_DEVICES';}catch{signal?.throwIfAborted();result.gpuStatus='PROBE_FAILED';}return result;}
